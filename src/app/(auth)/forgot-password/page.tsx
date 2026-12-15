@@ -5,7 +5,12 @@ import Link from "next/link";
 import * as authApi from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { PasswordInput } from "@/components/auth/PasswordInput";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Button } from "@/components/ui/Button";
+import {
+  canSubmitWithTurnstile,
+  isTurnstileConfigured,
+} from "@/lib/turnstile";
 
 function BackToLogin() {
   return (
@@ -31,15 +36,29 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const turnstileRequired = isTurnstileConfigured();
+
+  function resetTurnstile() {
+    setTurnstileToken(null);
+    setTurnstileKey((k) => k + 1);
+  }
 
   async function handleRequest(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!canSubmitWithTurnstile(turnstileRequired, turnstileToken)) {
+      setError("Please complete the captcha check");
+      return;
+    }
     setLoading(true);
     try {
-      await authApi.requestPasswordReset(email);
+      await authApi.requestPasswordReset(email, turnstileToken);
+      resetTurnstile();
       setStep("confirm");
     } catch (err) {
+      resetTurnstile();
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
@@ -49,11 +68,17 @@ export default function ForgotPasswordPage() {
   async function handleResend() {
     setError(null);
     setResendMessage(null);
+    if (!canSubmitWithTurnstile(turnstileRequired, turnstileToken)) {
+      setError("Please complete the captcha check");
+      return;
+    }
     setResending(true);
     try {
-      await authApi.requestPasswordReset(email);
+      await authApi.requestPasswordReset(email, turnstileToken);
+      resetTurnstile();
       setResendMessage("A new code has been sent.");
     } catch (err) {
+      resetTurnstile();
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
     } finally {
       setResending(false);
@@ -77,6 +102,11 @@ export default function ForgotPasswordPage() {
       setLoading(false);
     }
   }
+
+  const canRequest =
+    !loading && canSubmitWithTurnstile(turnstileRequired, turnstileToken);
+  const canResend =
+    !resending && canSubmitWithTurnstile(turnstileRequired, turnstileToken);
 
   if (step === "done") {
     return (
@@ -137,10 +167,15 @@ export default function ForgotPasswordPage() {
           <Button type="submit" disabled={loading} className="mt-2 w-full py-3.5 text-[14.5px]">
             {loading ? "Resetting…" : "Reset password"}
           </Button>
+          <TurnstileWidget
+            key={turnstileKey}
+            onToken={setTurnstileToken}
+            className="w-full"
+          />
           <button
             type="button"
             onClick={handleResend}
-            disabled={resending}
+            disabled={!canResend}
             className="text-[12.5px] font-semibold text-subtle disabled:opacity-60"
           >
             {resending ? "Resending…" : "Didn't get a code? Resend"}
@@ -169,8 +204,13 @@ export default function ForgotPasswordPage() {
             className="w-full box-border rounded-lg border border-line-strong px-3.5 py-2.5 font-sans text-[13.5px]"
           />
         </div>
+        <TurnstileWidget
+          key={turnstileKey}
+          onToken={setTurnstileToken}
+          className="w-full"
+        />
         {error && <p className="text-[12.5px] font-medium text-[oklch(0.55_0.19_25)]">{error}</p>}
-        <Button type="submit" disabled={loading} className="w-full py-3.5 text-[14.5px]">
+        <Button type="submit" disabled={!canRequest} className="w-full py-3.5 text-[14.5px]">
           {loading ? "Sending…" : "Send reset code"}
         </Button>
       </form>

@@ -48,10 +48,13 @@ export function getSession() {
   });
 }
 
-export function requestPasswordReset(email: string) {
+export function requestPasswordReset(
+  email: string,
+  turnstileToken?: string | null,
+) {
   return apiFetch<{ message: string }>("/auth/password/reset/request", {
     method: "POST",
-    body: { email },
+    body: withTurnstileToken({ email }, turnstileToken),
     unwrap: false,
     absolutePath: "/api/auth/password/reset/request",
   });

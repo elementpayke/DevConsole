@@ -141,6 +141,21 @@ describe("secret exposure guards", () => {
     assert.match(login, /turnstile_token/);
     assert.match(login, /loginBody/);
   });
+
+  it("password reset request attaches turnstile_token like login/register", () => {
+    const authApi = readFileSync(join(root, "src/lib/api/auth.ts"), "utf8");
+    assert.match(authApi, /function requestPasswordReset/);
+    assert.match(
+      authApi,
+      /requestPasswordReset[\s\S]*withTurnstileToken\(\{\s*email\s*\},\s*turnstileToken\)/,
+    );
+    const forgot = readFileSync(
+      join(root, "src/app/(auth)/forgot-password/page.tsx"),
+      "utf8",
+    );
+    assert.match(forgot, /TurnstileWidget/);
+    assert.match(forgot, /requestPasswordReset\(email,\s*turnstileToken\)/);
+  });
 });
 
 describe("assertTrustedOrigin (source contract)", () => {
