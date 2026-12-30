@@ -19,9 +19,31 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE" | "PUT";
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
+  headers?: Record<string, string>;
   /** Absolute same-origin path (e.g. /api/auth/login). Defaults to BFF proxy. */
   absolutePath?: string;
 };
+
+function readErrorMessage(json: unknown, fallback: string): string {
+  if (!json || typeof json !== "object") return fallback;
+  const body = json as {
+    message?: unknown;
+    detail?: unknown;
+    data?: { message?: unknown } | null;
+  };
+  if (body.data && typeof body.data === "object" && typeof body.data.message === "string") {
+    return body.data.message;
+  }
+  if (typeof body.message === "string" && body.message && body.message !== "Request error") {
+    return body.message;
+  }
+  if (typeof body.detail === "string") return body.detail;
+  if (body.detail && typeof body.detail === "object" && typeof (body.detail as { message?: unknown }).message === "string") {
+    return String((body.detail as { message: string }).message);
+  }
+  if (typeof body.message === "string" && body.message) return body.message;
+  return fallback;
+}
 
 function buildUrl(path: string, query?: RequestOptions["query"], absolutePath?: string) {
   const href = absolutePath
@@ -49,9 +71,9 @@ export async function apiFetch<T>(
   path: string,
   options: RequestOptions & { unwrap?: boolean } = {},
 ): Promise<T> {
-  const { method = "GET", body, query, unwrap = true, absolutePath } = options;
+  const { method = "GET", body, query, unwrap = true, absolutePath, headers: extraHeaders } = options;
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...(extraHeaders ?? {}) };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   let res: Response;
@@ -80,13 +102,11 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    const message =
-      (json &&
-        typeof json === "object" &&
-        ((json as { message?: string }).message ||
-          (json as { detail?: string }).detail)) ??
-      `Request failed with status ${res.status}`;
-    throw new ApiError(String(message), res.status, json);
+    throw new ApiError(
+      readErrorMessage(json, `Request failed with status ${res.status}`),
+      res.status,
+      json,
+    );
   }
 
   if (!unwrap) return json as T;

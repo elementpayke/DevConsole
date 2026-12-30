@@ -12,6 +12,7 @@ import * as authApi from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { colors } from "@/lib/theme";
 import { MerchantPaymentAccountCard } from "@/components/merchant/MerchantPaymentAccountCard";
+import { MfaSettingsCard } from "@/components/auth/MfaSettingsCard";
 
 export default function ProfilePage() {
   const { user, isAuthenticated, logout } = useAuth();
@@ -108,6 +109,8 @@ export default function ProfilePage() {
         </GlassCard>
 
         <MerchantPaymentAccountCard />
+
+        <MfaSettingsCard />
 
         <GlassCard className="mb-5 p-[22px]">
           <div className="mb-0.5 text-[14.5px] font-bold">Reset password</div>

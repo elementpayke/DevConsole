@@ -54,6 +54,30 @@ describe("auth cookies", () => {
   });
 });
 
+describe("MFA BFF contract", () => {
+  it("login returns a challenge without treating it as a session", () => {
+    const login = readFileSync(join(root, "src/app/api/auth/login/route.ts"), "utf8");
+    assert.match(login, /mfa_required/);
+    assert.match(login, /X-Device-Token/);
+    assert.match(login, /isMfaChallenge/);
+    assert.match(login, /method === "totp" \|\| method === "recovery"/);
+  });
+
+  it("verify stores session cookies and rejects email backup", () => {
+    const verify = readFileSync(join(root, "src/app/api/auth/mfa/verify/route.ts"), "utf8");
+    assert.match(verify, /setAuthCookies/);
+    assert.match(verify, /setDeviceCookie/);
+    assert.match(verify, /method !== "totp" && method !== "recovery"/);
+    assert.match(verify, /NextResponse\.json\(\{ user \}/);
+  });
+
+  it("proxy forwards the step-up header", () => {
+    const proxy = readFileSync(join(root, "src/app/api/proxy/[...path]/route.ts"), "utf8");
+    assert.match(proxy, /x-step-up-token/);
+    assert.match(proxy, /X-Step-Up-Token/);
+  });
+});
+
 function walkFiles(dir: string, acc: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     if (name === "node_modules" || name === ".next" || name === ".git") continue;

@@ -4,13 +4,28 @@ import {
   fetchAggregator,
   misconfiguredSecretResponse,
 } from "@/lib/server/aggregator";
-import { setAuthCookies, type CookiePersistence } from "@/lib/server/cookies";
+import {
+  readDeviceToken,
+  setAuthCookies,
+  type CookiePersistence,
+} from "@/lib/server/cookies";
 import type { AuthTokens, User } from "@/lib/types";
 
 function isAuthTokens(value: unknown): value is AuthTokens {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
   return typeof v.access_token === "string" && typeof v.refresh_token === "string";
+}
+
+function isMfaChallenge(value: unknown): value is {
+  mfa_required: true;
+  mfa_token: string;
+  methods?: string[];
+  expires_in?: number;
+} {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return v.mfa_required === true && typeof v.mfa_token === "string";
 }
 
 export async function POST(req: NextRequest) {
@@ -45,11 +60,13 @@ export async function POST(req: NextRequest) {
     loginBody.turnstile_token = turnstile_token;
   }
 
+  const deviceToken = await readDeviceToken();
   let upstream: Response;
   try {
     upstream = await fetchAggregator("/auth/login", {
       method: "POST",
       body: loginBody,
+      headers: deviceToken ? { "X-Device-Token": deviceToken } : undefined,
     });
   } catch (err) {
     if (err instanceof Error && err.message.includes("FE_CLIENT_SECRET")) {
@@ -68,6 +85,20 @@ export async function POST(req: NextRequest) {
 
   if (!upstream.ok) {
     return NextResponse.json(json ?? { message: "Login failed" }, { status: upstream.status });
+  }
+
+  if (isMfaChallenge(json)) {
+    return NextResponse.json(
+      {
+        mfa_required: true,
+        mfa_token: json.mfa_token,
+        methods: (Array.isArray(json.methods) ? json.methods : ["totp", "recovery"]).filter(
+          (method) => method === "totp" || method === "recovery",
+        ),
+        expires_in: json.expires_in ?? 300,
+      },
+      { status: 200 },
+    );
   }
 
   if (!isAuthTokens(json)) {

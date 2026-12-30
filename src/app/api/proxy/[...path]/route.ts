@@ -63,6 +63,9 @@ async function proxy(
   const contentType = req.headers.get("content-type");
   if (contentType) headers.set("Content-Type", contentType);
 
+  const stepUp = req.headers.get("x-step-up-token");
+  if (stepUp) headers.set("X-Step-Up-Token", stepUp);
+
   const method = req.method.toUpperCase();
   const hasBody = method !== "GET" && method !== "HEAD";
   let body: ArrayBuffer | undefined;
