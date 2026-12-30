@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth, ApiError } from "@/lib/auth/AuthContext";
 import { PasswordInput } from "@/components/auth/PasswordInput";
+import { MfaCodeInput } from "@/components/auth/MfaCodeInput";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Button } from "@/components/ui/Button";
 import {
@@ -41,7 +42,7 @@ function isUnverifiedAccountError(message: unknown) {
 }
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, completeMfaLogin } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,6 +53,11 @@ export default function LoginPage() {
   const [turnstileKey, setTurnstileKey] = useState(0);
   const turnstileRequired = isTurnstileConfigured();
 
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(false);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -61,7 +67,12 @@ export default function LoginPage() {
     }
     setLoading(true);
     try {
-      await login(email, password, remember, turnstileToken);
+      const result = await login(email, password, remember, turnstileToken);
+      if ("mfa_required" in result && result.mfa_required) {
+        setMfaToken(result.mfa_token);
+        setMfaCode("");
+        return;
+      }
       router.push("/dashboard");
     } catch (err) {
       setTurnstileToken(null);
@@ -81,8 +92,77 @@ export default function LoginPage() {
     }
   }
 
+  async function handleMfaSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!mfaToken) return;
+    setError(null);
+    setLoading(true);
+    try {
+      await completeMfaLogin(mfaToken, mfaCode, {
+        method: useRecovery ? "recovery" : "totp",
+        remember,
+        rememberDevice,
+      });
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "That code didn't match. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const canSubmit =
     !loading && canSubmitWithTurnstile(turnstileRequired, turnstileToken);
+
+  if (mfaToken) {
+    return (
+      <div>
+        <h1 className="mb-1.5 text-2xl font-extrabold tracking-tight">Verification code</h1>
+        <p className="mb-7 text-[13.5px] text-muted">
+          Enter the 6-digit code from your authenticator app. The QR scan was only needed once, at setup.
+        </p>
+        <form onSubmit={handleMfaSubmit} className="flex flex-col gap-4">
+          <div>
+            <div className="mb-1.5 text-[12.5px] font-bold">
+              {useRecovery ? "Recovery code" : "Authenticator code"}
+            </div>
+            <MfaCodeInput
+              required
+              autoFocus
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value)}
+              placeholder={useRecovery ? "XXXXX-XXXXX" : "123456"}
+              inputMode={useRecovery ? "text" : "numeric"}
+            />
+          </div>
+          <label className="flex items-center gap-2 text-[12.5px] font-medium text-muted select-none">
+            <input
+              type="checkbox"
+              checked={rememberDevice}
+              onChange={(e) => setRememberDevice(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-line-strong accent-primary"
+            />
+            Remember this browser for 30 days
+          </label>
+          {error && <p className="text-[12.5px] font-medium text-[oklch(0.55_0.19_25)]">{error}</p>}
+          <Button type="submit" disabled={loading || !mfaCode.trim()} className="w-full py-3.5 text-[14.5px]">
+            {loading ? "Verifying…" : "Continue →"}
+          </Button>
+          <button
+            type="button"
+            className="text-[12.5px] font-semibold text-primary hover:text-primary-hover"
+            onClick={() => {
+              setUseRecovery((v) => !v);
+              setMfaCode("");
+              setError(null);
+            }}
+          >
+            {useRecovery ? "Use authenticator code instead" : "Use a recovery code instead"}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div>

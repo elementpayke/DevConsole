@@ -2,17 +2,49 @@ import { apiFetch } from "./client";
 import { withTurnstileToken } from "@/lib/turnstile";
 import type { User } from "@/lib/types";
 
+export type LoginResult =
+  | { user: User | null; mfa_required?: false }
+  | {
+      mfa_required: true;
+      mfa_token: string;
+      methods: string[];
+      expires_in: number;
+    };
+
 export function login(
   email: string,
   password: string,
   remember = true,
   turnstileToken?: string | null,
 ) {
-  return apiFetch<{ user: User | null }>("/auth/login", {
+  return apiFetch<LoginResult>("/auth/login", {
     method: "POST",
     body: withTurnstileToken({ email, password, remember }, turnstileToken),
     unwrap: false,
     absolutePath: "/api/auth/login",
+  });
+}
+
+export function verifyMfaLogin(
+  mfaToken: string,
+  code: string,
+  options: {
+    method?: "totp" | "recovery";
+    remember?: boolean;
+    rememberDevice?: boolean;
+  } = {},
+) {
+  return apiFetch<{ user: User | null }>("/auth/mfa/verify", {
+    method: "POST",
+    body: {
+      mfa_token: mfaToken,
+      code,
+      method: options.method ?? "totp",
+      remember: options.remember !== false,
+      remember_device: Boolean(options.rememberDevice),
+    },
+    unwrap: false,
+    absolutePath: "/api/auth/mfa/verify",
   });
 }
 

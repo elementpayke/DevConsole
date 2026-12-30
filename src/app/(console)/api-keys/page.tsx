@@ -9,6 +9,7 @@ import { RevealKeyModal } from "@/components/api-keys/RevealKeyModal";
 import { EditWebhookModal } from "@/components/api-keys/EditWebhookModal";
 import { useAuth } from "@/lib/auth/AuthContext";
 import * as apiKeysApi from "@/lib/api/apiKeys";
+import { stepUpMfa } from "@/lib/api/mfa";
 import { ApiError } from "@/lib/api/client";
 import type { ApiKeyCreated, ApiKeyInfo } from "@/lib/types";
 
@@ -55,14 +56,29 @@ export default function ApiKeysPage() {
     refresh();
   }, [refresh]);
 
-  async function handleCreate(name: string, webhookUrl: string, webhookSecret: string, password: string) {
+  async function handleCreate(
+    name: string,
+    webhookUrl: string,
+    webhookSecret: string,
+    password: string,
+    mfaCode?: string,
+    mfaMethod?: "totp" | "recovery",
+  ) {
     if (!isAuthenticated) throw new Error("Not authenticated");
-    const created = await apiKeysApi.createApiKey({
-      name,
-      password,
-      webhook_url: webhookUrl || undefined,
-      webhook_secret: webhookSecret || undefined,
-    });
+    let stepUpToken: string | undefined;
+    if (mfaCode) {
+      const stepped = await stepUpMfa(mfaCode, "live_api_key", mfaMethod ?? "totp");
+      stepUpToken = stepped.step_up_token;
+    }
+    const created = await apiKeysApi.createApiKey(
+      {
+        name,
+        password,
+        webhook_url: webhookUrl || undefined,
+        webhook_secret: webhookSecret || undefined,
+      },
+      stepUpToken,
+    );
     setCreating(false);
     setRevealed(created);
     refresh();

@@ -2,15 +2,18 @@ import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import {
   ACCESS_COOKIE,
+  DEVICE_COOKIE,
   REFRESH_COOKIE,
   accessTokenCookieMaxAge,
   authCookieOptions,
+  deviceTokenCookieMaxAge,
   refreshTokenCookieMaxAge,
   type CookiePersistence,
 } from "./cookie-options";
 
 export {
   ACCESS_COOKIE,
+  DEVICE_COOKIE,
   REFRESH_COOKIE,
   authCookieOptions,
   type CookiePersistence,
@@ -47,4 +50,13 @@ export async function readAccessToken(): Promise<string | null> {
 export async function readRefreshToken(): Promise<string | null> {
   const jar = await cookies();
   return jar.get(REFRESH_COOKIE)?.value ?? null;
+}
+
+export function setDeviceCookie(res: NextResponse, token: string) {
+  res.cookies.set(DEVICE_COOKIE, token, authCookieOptions(deviceTokenCookieMaxAge()));
+}
+
+export async function readDeviceToken(): Promise<string | null> {
+  const jar = await cookies();
+  return jar.get(DEVICE_COOKIE)?.value ?? null;
 }

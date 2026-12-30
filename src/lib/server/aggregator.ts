@@ -6,6 +6,7 @@ export type AggregatorFetchOptions = {
   body?: unknown;
   accessToken?: string | null;
   query?: Record<string, string | undefined | null>;
+  headers?: Record<string, string>;
 };
 
 /**
@@ -16,7 +17,7 @@ export async function fetchAggregator(
   path: string,
   options: AggregatorFetchOptions = {},
 ): Promise<Response> {
-  const { method = "GET", body, accessToken, query } = options;
+  const { method = "GET", body, accessToken, query, headers: extraHeaders } = options;
   const url = new URL(`${getAggregatorBaseUrl()}/${path.replace(/^\//, "")}`);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -27,9 +28,14 @@ export async function fetchAggregator(
   }
 
   const headers = new Headers();
-  headers.set("X-FE-Client-Secret", getFeClientSecret());
   if (body !== undefined) headers.set("Content-Type", "application/json");
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  if (extraHeaders) {
+    for (const [key, value] of Object.entries(extraHeaders)) {
+      if (value) headers.set(key, value);
+    }
+  }
+  headers.set("X-FE-Client-Secret", getFeClientSecret());
 
   return fetch(url.toString(), {
     method,

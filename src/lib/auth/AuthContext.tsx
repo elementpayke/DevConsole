@@ -21,6 +21,15 @@ type AuthContextValue = {
     password: string,
     remember?: boolean,
     turnstileToken?: string | null,
+  ) => Promise<authApi.LoginResult>;
+  completeMfaLogin: (
+    mfaToken: string,
+    code: string,
+    options?: {
+      method?: "totp" | "recovery";
+      remember?: boolean;
+      rememberDevice?: boolean;
+    },
   ) => Promise<void>;
   register: (
     email: string,
@@ -72,12 +81,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       remember = true,
       turnstileToken?: string | null,
     ) => {
-      const { user: nextUser } = await authApi.login(
+      const result = await authApi.login(
         email,
         password,
         remember,
         turnstileToken,
       );
+      if ("mfa_required" in result && result.mfa_required) {
+        return result;
+      }
+      setUser(result.user ?? null);
+      return result;
+    },
+    [],
+  );
+
+  const completeMfaLogin = useCallback(
+    async (
+      mfaToken: string,
+      code: string,
+      options?: {
+        method?: "totp" | "recovery";
+        remember?: boolean;
+        rememberDevice?: boolean;
+      },
+    ) => {
+      const { user: nextUser } = await authApi.verifyMfaLogin(mfaToken, code, options);
       setUser(nextUser);
     },
     [],
@@ -109,10 +138,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isHydrated,
       isAuthenticated: Boolean(user),
       login,
+      completeMfaLogin,
       register,
       logout,
     }),
-    [user, isHydrated, login, register, logout],
+    [user, isHydrated, login, completeMfaLogin, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

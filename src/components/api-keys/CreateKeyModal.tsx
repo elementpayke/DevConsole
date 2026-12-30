@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { PasswordInput } from "@/components/auth/PasswordInput";
+import { MfaCodeInput } from "@/components/auth/MfaCodeInput";
 import { ApiError } from "@/lib/api/client";
+import { getMfaStatus } from "@/lib/api/mfa";
 import type { ApiKeyCreated } from "@/lib/types";
 
 export function CreateKeyModal({
@@ -12,23 +14,48 @@ export function CreateKeyModal({
   onCreate,
 }: {
   onClose: () => void;
-  onCreate: (name: string, webhookUrl: string, webhookSecret: string, password: string) => Promise<ApiKeyCreated>;
+  onCreate: (
+    name: string,
+    webhookUrl: string,
+    webhookSecret: string,
+    password: string,
+    mfaCode?: string,
+    mfaMethod?: "totp" | "recovery",
+  ) => Promise<ApiKeyCreated>;
 }) {
   const [name, setName] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    getMfaStatus()
+      .then((status) => setMfaRequired(Boolean(status.enabled)))
+      .catch(() => setMfaRequired(false));
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      await onCreate(name, webhookUrl, webhookSecret, password);
+      await onCreate(
+        name,
+        webhookUrl,
+        webhookSecret,
+        password,
+        mfaRequired ? mfaCode : undefined,
+        mfaRequired ? (useRecovery ? "recovery" : "totp") : undefined,
+      );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to create API key.");
+      const message = err instanceof ApiError ? err.message : "Failed to create API key.";
+      if (/verification code|step-up|two-step/i.test(message)) setMfaRequired(true);
+      setError(message);
       setLoading(false);
     }
   }
@@ -81,6 +108,30 @@ export function CreateKeyModal({
             placeholder="Confirm it is you"
           />
         </div>
+        {mfaRequired && (
+          <div>
+            <div className="mb-1.5 text-[12.5px] font-bold">
+              {useRecovery ? "Recovery code" : "Authenticator code"}
+            </div>
+            <MfaCodeInput
+              required
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value)}
+              placeholder={useRecovery ? "XXXXX-XXXXX" : "123456"}
+              inputMode={useRecovery ? "text" : "numeric"}
+            />
+            <button
+              type="button"
+              className="mt-2 text-[12.5px] font-semibold text-primary hover:text-primary-hover"
+              onClick={() => {
+                setUseRecovery((v) => !v);
+                setMfaCode("");
+              }}
+            >
+              {useRecovery ? "Use authenticator code instead" : "Use a recovery code instead"}
+            </button>
+          </div>
+        )}
 
         {error && <p className="text-[12.5px] font-medium text-[oklch(0.55_0.19_25)]">{error}</p>}
 

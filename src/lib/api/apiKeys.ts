@@ -5,8 +5,12 @@ export function listApiKeys() {
   return apiFetch<ApiKeyInfo[]>("/users/me/api-keys");
 }
 
-export function createApiKey(body: ApiKeyCreateRequest) {
-  return apiFetch<ApiKeyCreated>("/api-keys", { method: "POST", body });
+export function createApiKey(body: ApiKeyCreateRequest, stepUpToken?: string) {
+  return apiFetch<ApiKeyCreated>("/api-keys", {
+    method: "POST",
+    body,
+    headers: stepUpToken ? { "X-Step-Up-Token": stepUpToken } : undefined,
+  });
 }
 
 export function revokeApiKey(keyId: number) {
