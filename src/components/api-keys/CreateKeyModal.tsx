@@ -12,11 +12,12 @@ export function CreateKeyModal({
   onCreate,
 }: {
   onClose: () => void;
-  onCreate: (name: string, webhookUrl: string, webhookSecret: string) => Promise<ApiKeyCreated>;
+  onCreate: (name: string, webhookUrl: string, webhookSecret: string, password: string) => Promise<ApiKeyCreated>;
 }) {
   const [name, setName] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -25,7 +26,7 @@ export function CreateKeyModal({
     setError(null);
     setLoading(true);
     try {
-      await onCreate(name, webhookUrl, webhookSecret);
+      await onCreate(name, webhookUrl, webhookSecret, password);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create API key.");
       setLoading(false);
@@ -70,6 +71,15 @@ export function CreateKeyModal({
             placeholder="Used to sign webhook payloads (HMAC)"
           />
           <p className="mt-1.5 text-[11px] text-faint">8–128 characters. Only needed if a webhook URL is set.</p>
+        </div>
+        <div>
+          <div className="mb-1.5 text-[12.5px] font-bold">Account password</div>
+          <PasswordInput
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Confirm it is you"
+          />
         </div>
 
         {error && <p className="text-[12.5px] font-medium text-[oklch(0.55_0.19_25)]">{error}</p>}

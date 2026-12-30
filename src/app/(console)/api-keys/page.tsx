@@ -55,10 +55,11 @@ export default function ApiKeysPage() {
     refresh();
   }, [refresh]);
 
-  async function handleCreate(name: string, webhookUrl: string, webhookSecret: string) {
+  async function handleCreate(name: string, webhookUrl: string, webhookSecret: string, password: string) {
     if (!isAuthenticated) throw new Error("Not authenticated");
     const created = await apiKeysApi.createApiKey({
       name,
+      password,
       webhook_url: webhookUrl || undefined,
       webhook_secret: webhookSecret || undefined,
     });

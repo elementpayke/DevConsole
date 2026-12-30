@@ -73,6 +73,7 @@ export type ApiKeyCreated = {
 
 export type ApiKeyCreateRequest = {
   name: string;
+  password: string;
   rotate_existing?: boolean;
   webhook_url?: string;
   webhook_secret?: string;
